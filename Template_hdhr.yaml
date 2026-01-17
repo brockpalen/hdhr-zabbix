@@ -1,0 +1,374 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: cf58c2aa04714a3c81d0f2ada445f539
+      template: 'Silicondust HD HomeRun'
+      name: 'Silicondust HD HomeRun'
+      description: |
+        Monitor HD HomeRun network TV Tuner gateway devices.   Tested with Flex 4K
+        
+        Be sure to add and 'agent interface'  as this template uses {HOST.CONN} and needs to be set even though the HDHR doesn't run zabbix_agent this is similar to the ICMP Ping template
+      templates:
+        - name: 'ICMP Ping'
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 45cc1ecbf13541eb9a93c6de0da117f4
+          name: 'HDHR: Base URL'
+          type: DEPENDENT
+          key: hdhomerun.base_url
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.BaseURL
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: e319283f5f694aa4b0b7ebc6914c84e1
+          name: 'HDHR: Device Auth'
+          type: DEPENDENT
+          key: hdhomerun.device_auth
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.DeviceAuth
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: 46600c3c48704fc7bb314f63768424ef
+          name: 'HDHR: Device ID'
+          type: DEPENDENT
+          key: hdhomerun.Device_ID
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.DeviceID
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: 97498780edb3405da14c2e1b4d2f0c01
+          name: 'HDHR: Get Discover Data'
+          type: HTTP_AGENT
+          key: hdhomerun.discover.get
+          delay: 10m
+          value_type: TEXT
+          description: 'Discover and get infomraiton about the HDHR'
+          url: 'http://{HOST.CONN}/discover.json'
+        - uuid: 770d36891f9241ffb802bc0472f83cb6
+          name: 'HDHR: Firmware Name'
+          type: DEPENDENT
+          key: hdhomerun.firmware_name
+          value_type: TEXT
+          inventory_link: SOFTWARE
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.FirmwareName
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: c66fa7211ff246b9a604e85fe51e81b4
+          name: 'HDHR: Firmware Version'
+          type: DEPENDENT
+          key: hdhomerun.firmware_version
+          value_type: TEXT
+          inventory_link: SOFTWARE_FULL
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.FirmwareVersion
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: 044409f2965b483ca75a89e672b3b4f3
+          name: 'HDHR: Lineup URL'
+          type: DEPENDENT
+          key: hdhomerun.lineup_url
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.LineupURL
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: 7854401da76e4795a7057416ff2e3f4a
+          name: 'HDHR: Model Number'
+          type: DEPENDENT
+          key: hdhomerun.modelnumber
+          value_type: TEXT
+          inventory_link: HARDWARE
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.ModelNumber
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: hdhomerun.discover.get
+        - uuid: cba2ce82486f4e5191bf1b1a7d79a877
+          name: 'HDHR: Get Status Data'
+          type: HTTP_AGENT
+          key: hdhomerun.status.get
+          value_type: TEXT
+          url: 'http://{HOST.CONN}/status.json'
+          triggers:
+            - uuid: e5b95af52b4f46c9bfc48c0bafa6789a
+              expression: 'nodata(/Silicondust HD HomeRun/hdhomerun.status.get,5m)=1'
+              name: 'Service is unreachable'
+              priority: HIGH
+              dependencies:
+                - name: 'ICMP Ping: Unavailable by ICMP ping'
+                  expression: 'max(/Silicondust HD HomeRun/icmpping,#3)=0'
+        - uuid: 8ad08f1fe7d34f16916d92560e42313b
+          name: 'HDHomeRun: Total Tuners Busy'
+          type: CALCULATED
+          key: hdhomerun.tuners.busy_count
+          params: 'sum(last_foreach(/Silicondust HD HomeRun Flex/hdhomerun.tuner.status[*]))'
+        - uuid: 99e139e5a0c44609920b876894a2ca68
+          name: 'HDHomeRun: Tuner Utilization %'
+          type: CALCULATED
+          key: hdhomerun.tuners.utilization
+          units: '%'
+          params: '(last(/Silicondust HD HomeRun Flex/hdhomerun.tuners.busy_count) / last(/Silicondust HD HomeRun Flex/hdhomerun.tuner_count)) * 100'
+          triggers:
+            - uuid: 9941b9754313417997737c44a76c220f
+              expression: 'min(/Silicondust HD HomeRun/hdhomerun.tuners.utilization, {$HDHR.BUSY.TIME}) = 100'
+              name: 'HDHomeRun: All tuners busy for more than {$HDHR.BUSY.TIME}'
+              priority: INFO
+        - uuid: 7d1b0a1d08954edea2ed306c492cd89e
+          name: 'HDHR: Tuner Count'
+          type: DEPENDENT
+          key: hdhomerun.tuner_count
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.TunerCount
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: hdhomerun.discover.get
+      discovery_rules:
+        - uuid: d56317d978234eddaa1cf577ddbef8aa
+          name: 'Tuner Discovery'
+          type: DEPENDENT
+          key: hdhomerun.tuner.discovery
+          item_prototypes:
+            - uuid: 5b6c3e90c1634ec29cd23d632700e5a3
+              name: 'Tuner {#TUNER_ID}: Channel Name'
+              type: DEPENDENT
+              key: 'hdhomerun.channel_name[{#TUNER_ID}]'
+              value_type: CHAR
+              description: VctName
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].VctName.first()'
+                  error_handler: CUSTOM_VALUE
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 0c1652aea6414ca4b75182e9090ab29a
+              name: 'Tuner {#TUNER_ID}: Channel Number'
+              type: DEPENDENT
+              key: 'hdhomerun.channel_number[{#TUNER_ID}]'
+              value_type: FLOAT
+              description: VctNumber
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].VctNumber.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: d03c94677ac144349c0d5818adf6698e
+              name: 'Tuner {#TUNER_ID}: Frequency'
+              type: DEPENDENT
+              key: 'hdhomerun.frequency[{#TUNER_ID}]'
+              description: Frequency
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].Frequency.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 9b7ae56c93164d419136d2bb5842e7ca
+              name: 'Tuner {#TUNER_ID}: Network Rate'
+              type: DEPENDENT
+              key: 'hdhomerun.network_rate[{#TUNER_ID}]'
+              description: NetworkRate
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].NetworkRate.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 037fc5698423489fad396ee3ea311fcd
+              name: 'Tuner {#TUNER_ID}: Signal Quality Percent'
+              type: DEPENDENT
+              key: 'hdhomerun.signal_quality[{#TUNER_ID}]'
+              description: SignalQualityPercent
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].SignalQualityPercent.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 9bdd3af955f343d3aed1b21e947aa1eb
+              name: 'Tuner {#TUNER_ID}: Signal Strength Percent'
+              type: DEPENDENT
+              key: 'hdhomerun.signal_strength[{#TUNER_ID}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].SignalStrengthPercent.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 706725ecea384a18b67cac5b9e311864
+              name: 'Tuner {#TUNER_ID}: Symbol Quality Percent'
+              type: DEPENDENT
+              key: 'hdhomerun.symbol_quality[{#TUNER_ID}]'
+              description: SymbolQualityPercent
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].SymbolQualityPercent.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 045cd45b40b14c45a3a35aaa5c21688f
+              name: 'Tuner {#TUNER_ID}: Target IP'
+              type: DEPENDENT
+              key: 'hdhomerun.target_ip[{#TUNER_ID}]'
+              value_type: TEXT
+              description: TargetIP
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].TargetIP.first()'
+                  error_handler: CUSTOM_VALUE
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+            - uuid: 87edd59aa0da4b1dbd5a327f75c067e7
+              name: 'Tuner {#TUNER_ID}: Status'
+              type: DEPENDENT
+              key: 'hdhomerun.tuner.status[{#TUNER_ID}]'
+              description: 'Uses the presence of data in VctName to say ''tuner is in use'''
+              valuemap:
+                name: 'HDHomeRun Tuner Status'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.[?(@.Resource == "{#TUNER_ID}")].VctName.first()'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      // If it got past the first step, it found a VctName, so it's busy.
+                      // If it failed the first step, Zabbix set it to "0" (string).
+                      return (value === "0") ? 0 : 1;
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: hdhomerun.status.get
+          trigger_prototypes:
+            - uuid: cccb0c553f3b4df68d50b301c69fb409
+              expression: 'last(/Silicondust HD HomeRun/hdhomerun.signal_strength[{#TUNER_ID}])<{$HDHR.SIGNAL.LOW} and last(/Silicondust HD HomeRun/hdhomerun.tuner.status[{#TUNER_ID}])=1'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'last(/Silicondust HD HomeRun/hdhomerun.signal_strength[{#TUNER_ID}])>({$HDHR.SIGNAL.LOW} + 5) and last(/Silicondust HD HomeRun/hdhomerun.tuner.status[{#TUNER_ID}])=1'
+              name: 'Tuner {#TUNER_ID}: Low signal strength (below {$HDHR.SIGNAL.LOW}%)'
+              priority: AVERAGE
+              description: '{$HDHR.SIGNAL.LOW} : Lower bound signal quality to trigger.'
+          master_item:
+            key: hdhomerun.status.get
+          lld_macro_paths:
+            - lld_macro: '{#TUNER_ID}'
+              path: $.Resource
+      tags:
+        - tag: class
+          value: network
+        - tag: target
+          value: HD-homerun
+        - tag: vendor
+          value: silicondust
+      macros:
+        - macro: '{$HDHR.BUSY.TIME}'
+          value: 1h
+          description: 'Time all tuners are busy before notifying'
+        - macro: '{$HDHR.SIGNAL.LOW}'
+          value: '50'
+          description: 'Lower bound for signal quality % to alert'
+      valuemaps:
+        - uuid: 68fcbe4632d0433c862ff4049ef40824
+          name: 'HDHomeRun Tuner Status'
+          mappings:
+            - value: '0'
+              newvalue: Idle
+            - value: '1'
+              newvalue: Busy
+  graphs:
+    - uuid: d3e2215d8880464caee494b031bf1d98
+      name: 'HDHomeRun: Overall Utilization'
+      ymin_type_1: FIXED
+      ymax_type_1: FIXED
+      graph_items:
+        - color: 1A7C11
+          calc_fnc: ALL
+          item:
+            host: 'Silicondust HD HomeRun'
+            key: hdhomerun.tuners.utilization
